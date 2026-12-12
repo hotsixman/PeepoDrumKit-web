@@ -71,11 +71,29 @@
 	function fromDisplay(v: number, storageSpace: TimeSpace): Time { return ConvertTimeSpace(v, data.displaySpace, storageSpace, context.Chart.SongOffset); }
 	function minDisplay(storageSpace: TimeSpace): number { return ConvertTimeSpace(0.0, storageSpace, data.displaySpace, context.Chart.SongOffset); }
 
+	// NOTE: Shown below the grid input when a typed division had to be snapped to the closest supported one
+	let gridSnapNote = $state("");
+
 	function setGridBarDivision(v: number): void
 	{
 		if (!Number.isFinite(v) || v <= 0) return;
 		timeline.CurrentGridBarDivision = ClosestValidGridBarDivision(v);
+		gridSnapNote = "";
 		Invalidate();
+	}
+
+	/** NOTE: The numerator is fixed to 1, only the denominator is typed in */
+	function commitGridDenominatorInput(input: HTMLInputElement): void
+	{
+		const typed = parseInt(input.value.trim(), 10);
+		if (Number.isFinite(typed) && typed > 0)
+		{
+			setGridBarDivision(typed);
+			const applied = timeline.CurrentGridBarDivision;
+			if (applied !== typed)
+				gridSnapNote = `1/${typed} → 1/${applied} (${UI_Str("closest supported division")})`;
+		}
+		input.value = String(timeline.CurrentGridBarDivision);
 	}
 
 	function stepGridBarDivision(delta: number): void
@@ -171,8 +189,17 @@
 		<PropertyTable>
 			<div class="prop-label">{UI_Str("Grid Division")}</div>
 			<div class="prop-value">
-				<DragNumber value={data.gridBarDivision} integer dragSpeed={0.05} step={1} stepFast={1} min={1} max={ValidGridBarDivisions[ValidGridBarDivisions.length - 1]} format={(v) => `1 / ${v}`}
-					onexact={(v) => setGridBarDivision(v)} onincrement={(delta) => stepGridBarDivision(delta)} />
+				<div class="grid-input">
+					<span class="grid-numerator">1 /</span>
+					<input type="number" inputmode="numeric" min="1" max={ValidGridBarDivisions[ValidGridBarDivisions.length - 1]} step="1" value={data.gridBarDivision}
+						aria-label={UI_Str("Grid Division")}
+						onfocus={(e) => e.currentTarget.select()}
+						onblur={(e) => commitGridDenominatorInput(e.currentTarget)}
+						onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { e.currentTarget.value = String(timeline.CurrentGridBarDivision); e.currentTarget.blur(); } }} />
+					<button class="step" onclick={() => stepGridBarDivision(-1)} aria-label="decrease">−</button>
+					<button class="step" onclick={() => stepGridBarDivision(+1)} aria-label="increase">+</button>
+				</div>
+				{#if gridSnapNote.length > 0}<div class="grid-note">{gridSnapNote}</div>{/if}
 			</div>
 			<div class="prop-label"></div>
 			<div class="prop-value">
@@ -258,6 +285,13 @@
 </div>
 
 <style>
+	.grid-input { display: flex; gap: 2px; align-items: center; min-width: 0; }
+	.grid-numerator { flex: none; padding: 0 4px 0 6px; font-variant-numeric: tabular-nums; }
+	.grid-input input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+	.grid-note { font-size: 0.8em; color: var(--text-dim); }
+	.grid-input .step { width: var(--frame-height); padding: 0; flex: none; }
+	.grid-input input::-webkit-outer-spin-button, .grid-input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+	.grid-input input { -moz-appearance: textfield; appearance: textfield; }
 	.grid-presets { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 	.grid-presets button { padding: 0; min-width: 0; font-variant-numeric: tabular-nums; }
 	.grid-presets button.on { background: var(--header-active); border-color: var(--accent); }
