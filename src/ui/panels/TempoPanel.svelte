@@ -5,8 +5,8 @@
 	import { Settings } from "../../editor/settings";
 	import { TimeSpace, ConvertTimeSpace, ScrollSpeedToTempo, ScrollTempoToSpeed, IsNotesList, GenericList, ForEachSelectedChartItem, MakeScrollChange, MakeBarLineChange, MakeGoGoRange, NewSortedGoGoRangesList, CloneGoGoRange, GoGoGetStart, GoGoGetEnd, type GoGoRange } from "../../editor/chart";
 	import { type Time, Clamp, ClampBot, TimeToString, TimeToMS, TimeFromMS, FormatG, F32Max } from "../../core/types";
-	import { FloorBeatToGrid, GetGridBeatSnap, FallbackTempo, FallbackTimeSignature, TempoChange, TimeSignatureChange, Tempo, TimeSignature, IsTimeSignatureSupported, TicksPerBeat } from "../../core/beat";
-	import { TimelineDragScalarSpeedAtZoomSec, TimelineDragScalarSpeedAtZoomMS, ValidGridBarDivisions, ClosestValidGridBarDivision } from "../../editor/timeline";
+	import { FallbackTempo, FallbackTimeSignature, TempoChange, TimeSignatureChange, Tempo, TimeSignature, IsTimeSignatureSupported, OriginalTicksPerBeat } from "../../core/beat";
+	import { TimelineDragScalarSpeedAtZoomSec, TimelineDragScalarSpeedAtZoomMS, MinGridBarDivision, MaxGridBarDivision, QuickGridBarDivisions, ClampGridBarDivision } from "../../editor/timeline";
 	import * as Commands from "../../editor/undo-commands";
 	import Section from "../widgets/Section.svelte";
 	import PropertyTable from "../widgets/PropertyTable.svelte";
@@ -14,7 +14,7 @@
 
 	const MinBPM = 30.0, MaxBPM = 960.0;
 	const MinScrollSpeed = -100.0, MaxScrollSpeed = +100.0;
-	const MinTimeSignatureValue = 1, MaxTimeSignatureValue = TicksPerBeat * 4;
+	const MinTimeSignatureValue = 1, MaxTimeSignatureValue = OriginalTicksPerBeat * 4;
 
 	const context = editor.context;
 	const timeline = editor.timeline;
@@ -31,7 +31,7 @@
 			if (it.List !== GenericList.ScrollChanges) isAnyItemOtherThanScrollChangesSelected = true;
 		});
 
-		const cursorBeat = FloorBeatToGrid(context.GetCursorBeat(), GetGridBeatSnap(timeline.CurrentGridBarDivision));
+		const cursorBeat = timeline.FloorBeatToCurrentGrid(context.GetCursorBeat());
 		const tempoChangeAtCursor = course.TempoMap.Tempo.TryFindLastAtBeat(cursorBeat);
 		const signatureChangeAtCursor = course.TempoMap.Signature.TryFindLastAtBeat(cursorBeat);
 		const scrollChangeAtCursor = course.ScrollChanges.TryFindLastAtBeat(cursorBeat);
@@ -71,13 +71,13 @@
 	function fromDisplay(v: number, storageSpace: TimeSpace): Time { return ConvertTimeSpace(v, data.displaySpace, storageSpace, context.Chart.SongOffset); }
 	function minDisplay(storageSpace: TimeSpace): number { return ConvertTimeSpace(0.0, storageSpace, data.displaySpace, context.Chart.SongOffset); }
 
-	// NOTE: Shown below the grid input when a typed division had to be snapped to the closest supported one
+	// NOTE: Shown below the grid input when a typed division was outside the allowed range and had to be clamped
 	let gridSnapNote = $state("");
 
 	function setGridBarDivision(v: number): void
 	{
 		if (!Number.isFinite(v) || v <= 0) return;
-		timeline.CurrentGridBarDivision = ClosestValidGridBarDivision(v);
+		timeline.CurrentGridBarDivision = ClampGridBarDivision(v);
 		gridSnapNote = "";
 		Invalidate();
 	}
@@ -91,16 +91,14 @@
 			setGridBarDivision(typed);
 			const applied = timeline.CurrentGridBarDivision;
 			if (applied !== typed)
-				gridSnapNote = `1/${typed} → 1/${applied} (${UI_Str("closest supported division")})`;
+				gridSnapNote = `1/${typed} → 1/${applied} (${UI_Str("allowed range")}: 1/${MinGridBarDivision} ~ 1/${MaxGridBarDivision})`;
 		}
 		input.value = String(timeline.CurrentGridBarDivision);
 	}
 
 	function stepGridBarDivision(delta: number): void
 	{
-		const index = ValidGridBarDivisions.indexOf(ClosestValidGridBarDivision(timeline.CurrentGridBarDivision));
-		const newIndex = Clamp(index + Math.sign(delta), 0, ValidGridBarDivisions.length - 1);
-		setGridBarDivision(ValidGridBarDivisions[newIndex]);
+		setGridBarDivision(timeline.CurrentGridBarDivision + Math.sign(delta));
 	}
 
 	function setChartDuration(v: Time) { exec(new Commands.ChangeChartDuration(context.Chart, v)); }
@@ -184,14 +182,14 @@
 		</PropertyTable>
 	</Section>
 
-	<!-- NOTE: Web port addition, freely set the grid division (snapped to the closest value that lands exactly on the internal 192 ticks per bar resolution) -->
+	<!-- NOTE: Web port addition, freely set the grid division to any whole number -->
 	<Section title={UI_Str("Grid")}>
 		<PropertyTable>
 			<div class="prop-label">{UI_Str("Grid Division")}</div>
 			<div class="prop-value">
 				<div class="grid-input">
 					<span class="grid-numerator">1 /</span>
-					<input type="number" inputmode="numeric" min="1" max={ValidGridBarDivisions[ValidGridBarDivisions.length - 1]} step="1" value={data.gridBarDivision}
+					<input type="number" inputmode="numeric" min={MinGridBarDivision} max={MaxGridBarDivision} step="1" value={data.gridBarDivision}
 						aria-label={UI_Str("Grid Division")}
 						onfocus={(e) => e.currentTarget.select()}
 						onblur={(e) => commitGridDenominatorInput(e.currentTarget)}
@@ -204,7 +202,7 @@
 			<div class="prop-label"></div>
 			<div class="prop-value">
 				<div class="grid-presets">
-					{#each ValidGridBarDivisions as division}
+					{#each QuickGridBarDivisions as division}
 						<button class:on={division === data.gridBarDivision} onclick={() => setGridBarDivision(division)}>{division}</button>
 					{/each}
 				</div>

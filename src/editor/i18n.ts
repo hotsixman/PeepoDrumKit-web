@@ -226,7 +226,7 @@ const JA: Record<string, string> = {
 	"Recover": "復元",
 	"Discard": "破棄",
 	"Autosave Interval (minutes, 0 = off)": "自動保存の間隔（分、0 = オフ）",
-	"closest supported division": "対応している最も近い分割",
+	"allowed range": "使用できる範囲",
 };
 
 const KO: Record<string, string> = {
@@ -479,7 +479,7 @@ const KO: Record<string, string> = {
 	"Recover": "복구",
 	"Discard": "버리기",
 	"Autosave Interval (minutes, 0 = off)": "자동 저장 간격 (분, 0 = 끔)",
-	"closest supported division": "가장 가까운 지원 값",
+	"allowed range": "사용 가능 범위",
 };
 
 const Tables: (Record<string, string> | null)[] = [null, JA, KO];
