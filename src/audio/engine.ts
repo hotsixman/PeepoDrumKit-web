@@ -6,7 +6,13 @@ export class AudioEngine
 {
 	Context: AudioContext | null = null;
 	MasterGain: GainNode | null = null;
+	// NOTE: Web port addition, separate bus for the sound effects (hit sounds / metronome) with a soft limiter in front of the master gain.
+	//		 Transparent at normal levels, but rounds off peaks that would exceed full scale after the master volume (instead of hard clipping),
+	//		 so turning the hit sound volume up beyond 100% actually sounds louder. The song is not affected
+	SfxBus: GainNode | null = null;
 	private masterVolume = 0.75;
+	private sfxLimiter: WaveShaperNode | null = null;
+	private static readonly SfxLimiterInputRange = 8.0;
 
 	GetIsStreamOpenRunning(): boolean { return this.Context !== null && this.Context.state === "running"; }
 
@@ -19,6 +25,16 @@ export class AudioEngine
 			this.MasterGain = this.Context.createGain();
 			this.MasterGain.gain.value = this.masterVolume;
 			this.MasterGain.connect(this.Context.destination);
+
+			// NOTE: A WaveShaper maps its curve onto the input range [-1, 1] (anything beyond is clamped), so the bus scales the signal down
+			//		 by the curve's input range first and the curve itself maps back to real signal values
+			this.SfxBus = this.Context.createGain();
+			this.SfxBus.gain.value = 1.0 / AudioEngine.SfxLimiterInputRange;
+			this.sfxLimiter = this.Context.createWaveShaper();
+			this.sfxLimiter.oversample = "4x";
+			this.UpdateSfxLimiterCurve();
+			this.SfxBus.connect(this.sfxLimiter);
+			this.sfxLimiter.connect(this.MasterGain);
 		}
 		if (this.Context.state !== "running")
 			void this.Context.resume();
@@ -28,7 +44,26 @@ export class AudioEngine
 
 	StopCloseStream(): void { if (this.Context !== null && this.Context.state === "running") void this.Context.suspend(); }
 
-	SetMasterVolume(v: number): void { this.masterVolume = v; if (this.MasterGain !== null) this.MasterGain.gain.value = v; }
+	SetMasterVolume(v: number): void { this.masterVolume = v; if (this.MasterGain !== null) this.MasterGain.gain.value = v; this.UpdateSfxLimiterCurve(); }
+
+	/** NOTE: Identity up to the knee, then a smooth (tanh) transition towards the ceiling, which lands just below full scale after the master volume */
+	private UpdateSfxLimiterCurve(): void
+	{
+		if (this.sfxLimiter === null)
+			return;
+		// NOTE: Ceiling slightly below full scale to leave room for the small overshoot of the oversampling filters
+		const ceiling = 0.88 / Math.max(this.masterVolume, 0.01), knee = ceiling * 0.8;
+		const inputRange = AudioEngine.SfxLimiterInputRange, sampleCount = 16385;
+		const curve = new Float32Array(sampleCount);
+		for (let i = 0; i < sampleCount; i++)
+		{
+			const x = ((i / (sampleCount - 1)) * 2.0 - 1.0) * inputRange;
+			const a = Math.abs(x);
+			const y = (a <= knee) ? a : knee + (ceiling - knee) * Math.tanh((a - knee) / (ceiling - knee));
+			curve[i] = Math.sign(x) * y;
+		}
+		this.sfxLimiter.curve = curve;
+	}
 
 	/** NOTE: Current time of the audio rendering clock (the "non smooth" time which is ahead of what's actually audible) */
 	GetContextTime(): Time { return (this.Context !== null) ? this.Context.currentTime : 0.0; }

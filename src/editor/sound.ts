@@ -188,7 +188,7 @@ export class SoundEffectsVoicePool
 
 			const gain = ctx.createGain();
 			gain.gain.value = voiceVolume;
-			gain.connect(Engine.MasterGain!);
+			gain.connect(Engine.SfxBus ?? Engine.MasterGain!);
 			const source = ctx.createBufferSource();
 			source.buffer = sourceBuffer;
 			source.connect(gain);

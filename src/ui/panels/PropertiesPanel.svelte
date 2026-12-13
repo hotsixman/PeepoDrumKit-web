@@ -10,6 +10,8 @@
 
 	// NOTE: Soft clamp for sliders but hard limit to allow *typing in* values higher, even if it can cause clipping
 	const MinVolume = 0.0, MaxVolumeSoftLimit = 1.0, MaxVolumeHardLimit = 4.0;
+	// NOTE: Web port addition, editor only hit sound preview volume (the sound effect bus has a soft limiter so values above 100% stay clean)
+	const MaxPreviewHitVolume = 4.0;
 
 	const context = editor.context;
 	const data = $derived.by(() =>
@@ -72,8 +74,8 @@
 			<!-- NOTE: Web port addition, editor only preview volume for the don / ka sounds, not saved to the chart (unlike SEVOL above) -->
 			<div class="prop-label" title={UI_Str("Editor only, not saved to the TJA file (SEVOL)")}>{UI_Str("Preview Hit Volume")}</div>
 			<div class="prop-value row">
-				<input type="range" min="0" max="200" step="1" value={ToPercent(data.previewHitVolume)}
-					oninput={(e) => { Settings.Audio.PreviewHitSoundVolume = Clamp(FromPercent(parseFloat(e.currentTarget.value)), 0.0, 2.0); Invalidate(); }}
+				<input type="range" min="0" max={ToPercent(MaxPreviewHitVolume)} step="1" value={ToPercent(data.previewHitVolume)}
+					oninput={(e) => { Settings.Audio.PreviewHitSoundVolume = Clamp(FromPercent(parseFloat(e.currentTarget.value)), 0.0, MaxPreviewHitVolume); Invalidate(); }}
 					onchange={() => SaveUserSettings()} />
 				<span class="slider-value">{ToPercent(data.previewHitVolume).toFixed(0)}%</span>
 			</div>
