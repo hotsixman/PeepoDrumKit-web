@@ -61,6 +61,60 @@ export class ChangeChartDuration extends Command
 	GetInfo(): CommandInfo { return { Description: "Change Chart Duration" }; }
 }
 
+// NOTE: Web port addition, course management commands (the original has no UI for adding / removing courses).
+//		 The course list is kept sorted by difficulty and the selection follows the added / restored course
+export interface CourseSelectionTarget { ChartSelectedCourse: ChartCourse; }
+
+function InsertCourseSortedByDifficulty(chart: ChartProject, course: ChartCourse, preferredIndex: number = -1): void
+{
+	if (preferredIndex >= 0 && preferredIndex <= chart.Courses.length)
+	{
+		chart.Courses.splice(preferredIndex, 0, course);
+		return;
+	}
+	const index = chart.Courses.findIndex((it) => it.Type > course.Type);
+	chart.Courses.splice((index < 0) ? chart.Courses.length : index, 0, course);
+}
+
+export class AddCourse extends Command
+{
+	private previousSelection: ChartCourse;
+	constructor(public Chart: ChartProject, public Selection: CourseSelectionTarget, public NewCourse: ChartCourse) { super(); this.previousSelection = Selection.ChartSelectedCourse; }
+	Undo()
+	{
+		const index = this.Chart.Courses.indexOf(this.NewCourse);
+		if (index >= 0) this.Chart.Courses.splice(index, 1);
+		this.Selection.ChartSelectedCourse = this.Chart.Courses.includes(this.previousSelection) ? this.previousSelection : this.Chart.Courses[0];
+	}
+	Redo()
+	{
+		if (!this.Chart.Courses.includes(this.NewCourse)) InsertCourseSortedByDifficulty(this.Chart, this.NewCourse);
+		this.Selection.ChartSelectedCourse = this.NewCourse;
+	}
+	TryMerge(): MergeResult { return MergeResult.Failed; }
+	GetInfo(): CommandInfo { return { Description: "Add Course" }; }
+}
+
+export class RemoveCourse extends Command
+{
+	private oldIndex: number;
+	constructor(public Chart: ChartProject, public Selection: CourseSelectionTarget, public OldCourse: ChartCourse) { super(); this.oldIndex = Chart.Courses.indexOf(OldCourse); }
+	Undo()
+	{
+		if (!this.Chart.Courses.includes(this.OldCourse)) InsertCourseSortedByDifficulty(this.Chart, this.OldCourse, this.oldIndex);
+		this.Selection.ChartSelectedCourse = this.OldCourse;
+	}
+	Redo()
+	{
+		const index = this.Chart.Courses.indexOf(this.OldCourse);
+		if (index >= 0) this.Chart.Courses.splice(index, 1);
+		if (this.Selection.ChartSelectedCourse === this.OldCourse || !this.Chart.Courses.includes(this.Selection.ChartSelectedCourse))
+			this.Selection.ChartSelectedCourse = this.Chart.Courses[Math.min(Math.max(index, 0), this.Chart.Courses.length - 1)];
+	}
+	TryMerge(): MergeResult { return MergeResult.Failed; }
+	GetInfo(): CommandInfo { return { Description: "Remove Course" }; }
+}
+
 // NOTE: Tempo map commands
 export class AddTempoChange extends Command
 {

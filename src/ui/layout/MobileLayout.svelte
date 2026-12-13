@@ -3,7 +3,7 @@
 	//		 All actions route into the same ported editor / timeline functions used by the keyboard shortcuts of the desktop version.
 	import { editor, ui, Track, Invalidate } from "../state.svelte";
 	import { UI_Str } from "../../editor/i18n";
-	import { BuildMenus, type MenuItem } from "../menus";
+	import { BuildMenus, ConfirmAndRemoveSelectedCourse, type MenuItem } from "../menus";
 	import { NoteType, ToBigNoteIf, DifficultyTypeNames } from "../../editor/chart";
 	import { BeatFromBeats } from "../../core/beat";
 	import { ClipboardAction, TransformAction } from "../../editor/timeline";
@@ -67,6 +67,7 @@
 			metronome: timeline.Metronome.IsEnabled,
 			rangeActive: timeline.RangeSelection.IsActive, rangeHasEnd: timeline.RangeSelection.HasEnd,
 			anySelected: editor.IsAnyItemSelected(), anyNoteSelected: editor.IsAnyNoteSelected(),
+			canAddCourse: editor.CanAddCourse(),
 			courses: context.Chart.Courses.map((course) => ({ course, label: `${UI_Str(DifficultyTypeNames[course.Type] ?? "")} ★${course.Level}`, selected: course === context.ChartSelectedCourse })),
 			menus: BuildMenus(),
 		};
@@ -138,13 +139,16 @@
 		<button class="icon" class:on={!showGame} onclick={() => (showGame = !showGame)} aria-label={UI_Str("Game Preview")}>▭</button>
 	</header>
 
-	{#if data.courses.length > 1}
-		<div class="courses">
-			{#each data.courses as it}
-				<button class:selected={it.selected} onclick={() => { editor.SelectCourse(it.course); Invalidate(); }}>{it.label}</button>
-			{/each}
-		</div>
-	{/if}
+	<!-- NOTE: Always shown so that courses can be added (+) and the selected one removed (🗑) -->
+	<div class="courses">
+		{#each data.courses as it}
+			<button class:selected={it.selected} onclick={() => { editor.SelectCourse(it.course); Invalidate(); }}>{it.label}</button>
+		{/each}
+		<button class="course-action" disabled={!data.canAddCourse} onclick={() => { editor.AddNewCourse(); Invalidate(); }} aria-label={UI_Str("Add Course")}>+</button>
+		{#if data.courses.length > 1}
+			<button class="course-action" onclick={() => ConfirmAndRemoveSelectedCourse()} aria-label={UI_Str("Delete Current Course")}>🗑</button>
+		{/if}
+	</div>
 
 	{#if showGame}
 		<div class="game"><GamePreviewView /></div>
@@ -251,6 +255,7 @@
 	.courses { flex: none; display: flex; overflow-x: auto; gap: 2px; padding: 2px 4px; background: var(--title); }
 	.courses button { white-space: nowrap; padding: 4px 10px; }
 	.courses button.selected { background: var(--tab-active); }
+	.courses .course-action { flex: none; padding: 4px 12px; }
 	.game { flex: none; height: min(26vw, 150px); }
 	.timeline { flex: 1; min-height: 180px; }
 	.hint { flex: none; background: var(--header-active); padding: 4px 8px; font-size: 0.85em; text-align: center; }

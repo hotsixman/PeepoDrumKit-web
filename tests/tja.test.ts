@@ -283,3 +283,44 @@ describe("Grid divisions", () =>
 		}
 	});
 });
+
+describe("Courses", () =>
+{
+	it("adds and removes courses with undo / redo and exports them", async () =>
+	{
+		const { UndoHistory } = await import("../src/core/undo");
+		const Commands = await import("../src/editor/undo-commands");
+		const { ChartCourse, DifficultyType } = await import("../src/editor/chart");
+		const { chart } = Parse(SampleTJA);
+		const selection = { ChartSelectedCourse: chart.Courses[0] };
+		const undo = new UndoHistory();
+		const oni = chart.Courses[0];
+
+		const hard = new ChartCourse(); hard.Type = DifficultyType.Hard; hard.Level = 6; hard.TempoMap = oni.TempoMap.Clone();
+		undo.Execute(new Commands.AddCourse(chart, selection, hard));
+		expect(chart.Courses.map((c) => c.Type)).toEqual([DifficultyType.Hard, DifficultyType.Oni]);
+		expect(selection.ChartSelectedCourse).toBe(hard);
+
+		undo.Undo();
+		expect(chart.Courses).toEqual([oni]);
+		expect(selection.ChartSelectedCourse).toBe(oni);
+		undo.Redo();
+		expect(chart.Courses.map((c) => c.Type)).toEqual([DifficultyType.Hard, DifficultyType.Oni]);
+
+		undo.Execute(new Commands.RemoveCourse(chart, selection, hard));
+		expect(chart.Courses).toEqual([oni]);
+		expect(selection.ChartSelectedCourse).toBe(oni);
+		undo.Undo();
+		expect(chart.Courses.map((c) => c.Type)).toEqual([DifficultyType.Hard, DifficultyType.Oni]);
+		expect(selection.ChartSelectedCourse).toBe(hard);
+
+		const out = TJA.MakeParsedTJA();
+		ConvertChartProjectToTJA(chart, out);
+		const exported = TJA.ConvertParsedToText(out, TJA.Encoding.Unknown);
+		expect(exported).toContain("COURSE:Hard");
+		expect(exported).toContain("COURSE:Oni");
+		const { chart: reloaded, errors } = Parse(exported);
+		expect(errors.Errors).toEqual([]);
+		expect(reloaded.Courses.map((c) => [c.Type, c.Level])).toEqual([[DifficultyType.Hard, 6], [DifficultyType.Oni, 8]]);
+	});
+});

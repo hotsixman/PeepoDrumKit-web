@@ -6,7 +6,8 @@
 import { type Time, CPUStopwatch, Clamp } from "../core/types";
 import { TempoChange, TimeSignatureChange, Tempo, TimeSignature, TicksPerBeat } from "../core/beat";
 import * as TJA from "../formats/tja";
-import { ChartProject, ChartCourse, BranchType, Language, CreateChartProjectFromTJA, ConvertChartProjectToTJA, ForEachSelectedChartItem, IsNotesList } from "./chart";
+import { ChartProject, ChartCourse, BranchType, Language, CreateChartProjectFromTJA, ConvertChartProjectToTJA, ForEachSelectedChartItem, IsNotesList, DifficultyType, DifficultyTypeNames } from "./chart";
+import * as Commands from "./undo-commands";
 import { ChartContext } from "./context";
 import { ChartTimeline, TimelineCameraBaseScrollX, GuiScaleState } from "./timeline";
 import { ChartGamePreview } from "./game-preview";
@@ -808,6 +809,49 @@ export class ChartEditor
 			return;
 		}
 		this.OnRequestOpenAudioDialog?.();
+	}
+
+	// NOTE: Web port addition, course management (Add / Remove are undoable)
+	private static readonly NewCourseDifficultyPreference: readonly DifficultyType[] = [DifficultyType.Oni, DifficultyType.Hard, DifficultyType.Normal, DifficultyType.Easy, DifficultyType.OniUra];
+
+	/** NOTE: The difficulty a newly added course would get, null once every difficulty exists */
+	GetNextNewCourseDifficulty(): DifficultyType | null
+	{
+		const existing = new Set(this.context.Chart.Courses.map((it) => it.Type));
+		return ChartEditor.NewCourseDifficultyPreference.find((it) => !existing.has(it)) ?? null;
+	}
+
+	CanAddCourse(): boolean { return this.GetNextNewCourseDifficulty() !== null; }
+	CanRemoveSelectedCourse(): boolean { return this.context.Chart.Courses.length > 1; }
+
+	/** NOTE: Adds an empty course with the next missing difficulty, the tempo map (tempo and time signature changes) is copied from the selected course */
+	AddNewCourse(): ChartCourse | null
+	{
+		const context = this.context;
+		const difficulty = this.GetNextNewCourseDifficulty();
+		if (difficulty === null)
+			return null;
+
+		const source = context.ChartSelectedCourse;
+		const course = new ChartCourse();
+		course.Type = difficulty;
+		course.Level = source.Level;
+		course.CourseCreator = source.CourseCreator;
+		course.TempoMap = source.TempoMap.Clone();
+		context.Undo.Execute(new Commands.AddCourse(context.Chart, context, course));
+		this.SetStatus(`Added course '${DifficultyTypeNames[difficulty]}'`);
+		return course;
+	}
+
+	RemoveSelectedCourse(): boolean
+	{
+		const context = this.context;
+		if (!this.CanRemoveSelectedCourse())
+			return false;
+		const course = context.ChartSelectedCourse;
+		context.Undo.Execute(new Commands.RemoveCourse(context.Chart, context, course));
+		this.SetStatus(`Removed course '${DifficultyTypeNames[course.Type] ?? ""}' (undo to restore it)`);
+		return true;
 	}
 
 	SelectCourse(course: ChartCourse): void

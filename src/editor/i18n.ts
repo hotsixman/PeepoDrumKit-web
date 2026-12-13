@@ -227,6 +227,9 @@ const JA: Record<string, string> = {
 	"Discard": "破棄",
 	"Autosave Interval (minutes, 0 = off)": "自動保存の間隔（分、0 = オフ）",
 	"allowed range": "使用できる範囲",
+	"Add Course": "コースを追加",
+	"Delete Current Course": "現在のコースを削除",
+	"Delete the course '%s' including all of its notes? (This can be undone)": "コース「%s」をすべての音符ごと削除しますか？（元に戻せます）",
 };
 
 const KO: Record<string, string> = {
@@ -480,6 +483,9 @@ const KO: Record<string, string> = {
 	"Discard": "버리기",
 	"Autosave Interval (minutes, 0 = off)": "자동 저장 간격 (분, 0 = 끔)",
 	"allowed range": "사용 가능 범위",
+	"Add Course": "코스 추가",
+	"Delete Current Course": "현재 코스 삭제",
+	"Delete the course '%s' including all of its notes? (This can be undone)": "'%s' 코스를 노트까지 모두 삭제할까요? (실행 취소 가능)",
 };
 
 const Tables: (Record<string, string> | null)[] = [null, JA, KO];

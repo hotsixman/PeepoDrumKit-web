@@ -1,7 +1,8 @@
 // NOTE: Port of "ChartEditor::DrawFullscreenMenuBar()" (peepo_drum_kit/chart_editor.cpp) as a data driven menu model,
 //		 shared by the desktop menu bar and the mobile menu sheet
 import { editor, Invalidate, ui } from "./state.svelte";
-import { UI_Str, SetGuiLanguage, GuiLanguage, LanguageState } from "../editor/i18n";
+import { UI_Str, UI_Fmt, SetGuiLanguage, GuiLanguage, LanguageState } from "../editor/i18n";
+import { DifficultyTypeNames } from "../editor/chart";
 import { Settings, PersistentApp, SavePersistentApp, SaveUserSettings, ToShortcutString, type MultiInputBinding } from "../editor/settings";
 import { ClipboardAction, SelectionAction, TransformAction, GuiScaleState } from "../editor/timeline";
 import { ToggleFullscreen, DownloadTextFile, UntitledChartFileName } from "../editor/editor";
@@ -25,6 +26,19 @@ export interface Menu { Label: string; Items: MenuItem[]; }
 
 const Sep: MenuItem = { Label: "", Separator: true };
 const Key = (binding: MultiInputBinding) => ToShortcutString(binding);
+
+/** NOTE: Web port addition, removing a course asks for confirmation first (it can also be undone) */
+export function ConfirmAndRemoveSelectedCourse(): void
+{
+	if (!editor.CanRemoveSelectedCourse()) return;
+	const course = editor.context.ChartSelectedCourse;
+	const name = `${UI_Str(DifficultyTypeNames[course.Type] ?? "")} ★${course.Level}`;
+	if (window.confirm(UI_Fmt("Delete the course '%s' including all of its notes? (This can be undone)", name)))
+	{
+		editor.RemoveSelectedCourse();
+		Invalidate();
+	}
+}
 
 export function BuildMenus(): Menu[]
 {
@@ -77,6 +91,9 @@ export function BuildMenus(): Menu[]
 			Label: UI_Str("Edit"), Items: [
 				{ Label: UI_Str("Undo"), Shortcut: Key(input.Editor_Undo), Enabled: context.Undo.CanUndo(), Action: run(() => context.Undo.Undo()) },
 				{ Label: UI_Str("Redo"), Shortcut: Key(input.Editor_Redo), Enabled: context.Undo.CanRedo(), Action: run(() => context.Undo.Redo()) },
+				Sep,
+				{ Label: UI_Str("Add Course"), Enabled: editor.CanAddCourse(), Action: run(() => { editor.AddNewCourse(); }) },
+				{ Label: UI_Str("Delete Current Course"), Enabled: editor.CanRemoveSelectedCourse(), Action: () => ConfirmAndRemoveSelectedCourse() },
 				Sep,
 				{ Label: UI_Str("Cut"), Shortcut: Key(input.Timeline_Cut), Enabled: isAnyItemSelected, Action: () => { void timeline.ExecuteClipboardAction(context, ClipboardAction.Cut).then(Invalidate); } },
 				{ Label: UI_Str("Copy"), Shortcut: Key(input.Timeline_Copy), Enabled: isAnyItemSelected, Action: () => { void timeline.ExecuteClipboardAction(context, ClipboardAction.Copy); } },
